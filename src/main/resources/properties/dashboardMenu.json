@@ -1,0 +1,47 @@
+[
+  {
+    "title": "Pengaturan Sumber Data Dashboard",
+    "properties": [
+      {
+        "name": "id",
+        "label": "ID",
+        "type": "hidden"
+      },
+      {
+        "name": "label",
+        "label": "Label Menu",
+        "type": "textfield",
+        "value": "Dashboard",
+        "required": "True"
+      },
+      {
+        "name": "tableName",
+        "label": "Nama Tabel Database Form",
+        "type": "textfield",
+        "value": "app_fd_reimbursement",
+        "required": "True"
+      },
+      {
+        "name": "colNominal",
+        "label": "Nama Kolom Nominal (di DB)",
+        "type": "textfield",
+        "value": "c_nominal",
+        "required": "True"
+      },
+      {
+        "name": "colKategori",
+        "label": "Nama Kolom Kategori (di DB)",
+        "type": "textfield",
+        "value": "c_kategori",
+        "required": "True"
+      },
+      {
+        "name": "colStatus",
+        "label": "Nama Kolom Status Approval (di DB)",
+        "type": "textfield",
+        "value": "c_status",
+        "required": "True"
+      }
+    ]
+  }
+]
