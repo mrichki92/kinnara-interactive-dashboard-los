@@ -1,6 +1,6 @@
 [
   {
-    "title": "Pengaturan Sumber Data Dashboard",
+    "title": "Konfigurasi Dashboard LOS Kinnara",
     "properties": [
       {
         "name": "id",
@@ -15,31 +15,66 @@
         "required": "True"
       },
       {
+        "name": "dashboardMode",
+        "label": "Mode Dashboard",
+        "type": "selectbox",
+        "value": "USER",
+        "required": "True",
+        "options": [
+          {
+            "value": "USER",
+            "label": "1. Current User (Pinjaman, Tenor & Sisa Pinjaman)"
+          },
+          {
+            "value": "BRANCH_MANAGER",
+            "label": "2. Branch Manager (Total Pinjaman Cabang per Bulan)"
+          },
+          {
+            "value": "ADMIN",
+            "label": "3. Admin HO (Total Pinjaman per Branch per Bulan)"
+          }
+        ]
+      },
+      {
         "name": "tableName",
-        "label": "Nama Tabel Database Form",
+        "label": "Tabel Loan Application",
         "type": "textfield",
-        "value": "app_fd_reimbursement",
+        "value": "app_fd_loan_application",
+        "required": "True"
+      },
+      {
+        "name": "branchTableName",
+        "label": "Tabel Master Branch",
+        "type": "textfield",
+        "value": "app_fd_master_branch",
         "required": "True"
       },
       {
         "name": "colNominal",
-        "label": "Nama Kolom Nominal (di DB)",
+        "label": "Kolom Plafon / Nominal",
         "type": "textfield",
-        "value": "c_nominal",
+        "value": "c_plafonFieldID",
         "required": "True"
       },
       {
-        "name": "colKategori",
-        "label": "Nama Kolom Kategori (di DB)",
+        "name": "colTenor",
+        "label": "Kolom Tenor (Bulan)",
         "type": "textfield",
-        "value": "c_kategori",
+        "value": "c_tenorFieldID",
+        "required": "True"
+      },
+      {
+        "name": "colBranch",
+        "label": "Kolom Branch di Loan Form",
+        "type": "textfield",
+        "value": "c_branch_id",
         "required": "True"
       },
       {
         "name": "colStatus",
-        "label": "Nama Kolom Status Approval (di DB)",
+        "label": "Kolom Status Aplikasi",
         "type": "textfield",
-        "value": "c_status",
+        "value": "c_approvalDecision",
         "required": "True"
       }
     ]
