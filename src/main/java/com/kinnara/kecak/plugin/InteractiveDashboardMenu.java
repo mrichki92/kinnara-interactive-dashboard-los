@@ -3,9 +3,12 @@ package com.kinnara.kecak.plugin;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.text.SimpleDateFormat;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.userview.model.UserviewMenu;
@@ -67,6 +70,27 @@ public class InteractiveDashboardMenu extends UserviewMenu {
         return null;
     }
 
+    private Set<String> getAvailableColumns(ResultSet rs) throws Exception {
+        Set<String> cols = new HashSet<>();
+        ResultSetMetaData meta = rs.getMetaData();
+        for (int i = 1; i <= meta.getColumnCount(); i++) {
+            cols.add(meta.getColumnLabel(i).toLowerCase());
+        }
+        return cols;
+    }
+
+    private String getFirstNonEmpty(ResultSet rs, Set<String> availableCols, String... candidates) throws Exception {
+        for (String col : candidates) {
+            if (availableCols.contains(col.toLowerCase())) {
+                String val = rs.getString(col);
+                if (val != null && !val.trim().isEmpty()) {
+                    return val.trim();
+                }
+            }
+        }
+        return "-";
+    }
+
     @Override
     public String getRenderPage() {
         PluginManager pluginManager = (PluginManager) AppUtil.getApplicationContext().getBean("pluginManager");
@@ -90,38 +114,47 @@ public class InteractiveDashboardMenu extends UserviewMenu {
         double kpiSisaPinjaman = 0;
         int kpiTotalTenor = 0;
         int kpiJumlahAplikasi = 0;
-        int kpiTotalSemuaAplikasi = 0;
+        int kpiTotalSemuaAplikasi = 0; // [DIKEMBALIKAN] Total keseluruhan aplikasi (semua status)
 
         JSONArray chartData = new JSONArray();
         JSONArray tableData = new JSONArray();
+
+        String[] noAplikasiCandidates = {
+            "c_no_aplikasi", "c_noaplikasi", "c_nomor_aplikasi", "c_application_no",
+            "c_no_kontrak", "c_nokontrak", "c_kode_aplikasi", "id"
+        };
+        String[] namaPemohonCandidates = {
+            "c_nama_pemohon", "c_namapemohon", "c_nama_nasabah", "c_namanasabah",
+            "c_nama_lengkap", "c_namalengkap", "c_nama_debitur", "c_nama", "c_full_name", "createdBy"
+        };
 
         DataSource ds = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
         try (Connection con = ds.getConnection()) {
 
             // =========================================================================
-            // MODE 1: CURRENT USER (Total Pinjaman, Bulan Pinjaman, Sisa Pinjaman)
+            // MODE 1: CURRENT USER (Hanya Status APPROVED)
             // =========================================================================
             if ("USER".equalsIgnoreCase(mode)) {
-                String sqlUser = "SELECT COALESCE(NULLIF(c_application_number, ''), id) AS no_aplikasi, " +
+                String sqlUser = "SELECT *, " +
                     "CAST(NULLIF(" + colNominal + ", '') AS DECIMAL(15,2)) AS plafon, " +
-                    "CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED) AS tenor, " +
-                    "dateModified AS tgl_approve, " +
+                    "CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED) AS tenor_calc, " +
                     "LEAST(TIMESTAMPDIFF(MONTH, dateModified, CURDATE()), CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED)) AS bulan_berjalan, " +
                     "GREATEST(CAST(NULLIF(" + colNominal + ", '') AS DECIMAL(15,2)) - (" +
                     "  LEAST(TIMESTAMPDIFF(MONTH, dateModified, CURDATE()), CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED)) * " +
                     "  (CAST(NULLIF(" + colNominal + ", '') AS DECIMAL(15,2)) / NULLIF(CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED), 0))" +
                     "), 0) AS sisa_pinjaman " +
                     "FROM " + tableName + " " +
-                    "WHERE " + colStatus + " = 'APPROVED' AND createdBy = ? " +
+                    "WHERE UPPER(TRIM(" + colStatus + ")) = 'APPROVED' AND createdBy = ? " +
                     "ORDER BY dateCreated DESC";
 
                 SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
                 try (PreparedStatement ps = con.prepareStatement(sqlUser)) {
                     ps.setString(1, currentUsername);
                     try (ResultSet rs = ps.executeQuery()) {
+                        Set<String> cols = getAvailableColumns(rs);
                         while (rs.next()) {
                             double plafon = rs.getDouble("plafon");
-                            int tenor = rs.getInt("tenor");
+                            int tenor = rs.getInt("tenor_calc");
                             int bulanBerjalan = rs.getInt("bulan_berjalan");
                             double sisa = rs.getDouble("sisa_pinjaman");
 
@@ -130,11 +163,11 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                             kpiTotalTenor += tenor;
                             kpiJumlahAplikasi++;
 
-                            String noAppStr = rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-";
+                            String noAppStr = getFirstNonEmpty(rs, cols, noAplikasiCandidates);
 
                             JSONObject row = new JSONObject();
                             row.put("no_aplikasi", noAppStr);
-                            row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
+                            row.put("tanggal", rs.getTimestamp("dateModified") != null ? sdf.format(rs.getTimestamp("dateModified")) : "-");
                             row.put("plafon", plafon);
                             row.put("tenor", tenor);
                             row.put("bulan_berjalan", bulanBerjalan);
@@ -152,10 +185,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
             }
 
             // =========================================================================
-            // MODE 2: BRANCH MANAGER (Total Pinjaman di Branch Tersebut per Bulan)
+            // MODE 2: BRANCH MANAGER (Data Utama APPROVED + Total Semua Aplikasi Cabang)
             // =========================================================================
             else if ("BRANCH_MANAGER".equalsIgnoreCase(mode)) {
-                // 1. Query Agregasi untuk Chart & KPI
+                // 1. Query Agregasi untuk Chart & KPI Approved
                 String sqlBMChart = "SELECT " +
                     "DATE_FORMAT(l.dateModified, '%Y-%m') AS periode, " +
                     "DATE_FORMAT(l.dateModified, '%b %Y') AS bulan, " +
@@ -164,7 +197,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     "SUM(CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2))) AS total " +
                     "FROM " + tableName + " l " +
                     "JOIN " + branchTable + " b ON (l." + colBranch + " = b.id OR l." + colBranch + " = b.c_branch_name) " +
-                    "WHERE l." + colStatus + " = 'APPROVED' AND b.c_branch_manager = ? " +
+                    "WHERE UPPER(TRIM(l." + colStatus + ")) = 'APPROVED' AND b.c_branch_manager = ? " +
                     "GROUP BY DATE_FORMAT(l.dateModified, '%Y-%m'), DATE_FORMAT(l.dateModified, '%b %Y'), b.c_branch_name " +
                     "ORDER BY periode ASC";
 
@@ -187,7 +220,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     }
                 }
 
-                // 2. Hitung total keseluruhan aplikasi di cabang milik BM (semua status)
+                // 2. [DIKEMBALIKAN] Hitung total keseluruhan aplikasi di cabang milik BM (semua status)
                 String sqlBMAllCount = "SELECT COUNT(l.id) AS total_semua " +
                     "FROM " + tableName + " l " +
                     "JOIN " + branchTable + " b ON (l." + colBranch + " = b.id OR l." + colBranch + " = b.c_branch_name) " +
@@ -201,31 +234,29 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     }
                 }
 
-                // 3. Query Rincian Data Langsung dari tabel loan_application (Tanpa GROUP BY)
-                String sqlBMTable = "SELECT " +
-                    "COALESCE(NULLIF(l.c_no_aplikasi, ''), l.id) AS no_aplikasi, " +
-                    "COALESCE(NULLIF(l.c_nama_pemohon, ''), l.createdBy, '-') AS nama_pemohon, " +
-                    "l.dateModified AS tgl_approve, " +
+                // 3. Query Rincian Data (Hanya status APPROVED)
+                String sqlBMTable = "SELECT l.*, " +
                     "b.c_branch_name AS nama_cabang, " +
-                    "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor, " +
-                    "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon " +
+                    "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor_calc, " +
+                    "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon_calc " +
                     "FROM " + tableName + " l " +
                     "JOIN " + branchTable + " b ON (l." + colBranch + " = b.id OR l." + colBranch + " = b.c_branch_name) " +
-                    "WHERE l." + colStatus + " = 'APPROVED' AND b.c_branch_manager = ? " +
+                    "WHERE UPPER(TRIM(l." + colStatus + ")) = 'APPROVED' AND b.c_branch_manager = ? " +
                     "ORDER BY l.dateModified DESC";
 
                 SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
                 try (PreparedStatement ps = con.prepareStatement(sqlBMTable)) {
                     ps.setString(1, currentUsername);
                     try (ResultSet rs = ps.executeQuery()) {
+                        Set<String> cols = getAvailableColumns(rs);
                         while (rs.next()) {
                             JSONObject row = new JSONObject();
-                            row.put("no_aplikasi", rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-");
-                            row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
-                            row.put("cabang", rs.getString("nama_cabang"));
-                            row.put("nama_pemohon", rs.getString("nama_pemohon") != null ? rs.getString("nama_pemohon") : "-");
-                            row.put("tenor", rs.getInt("tenor"));
-                            row.put("plafon", rs.getDouble("plafon"));
+                            row.put("no_aplikasi", getFirstNonEmpty(rs, cols, noAplikasiCandidates));
+                            row.put("tanggal", rs.getTimestamp("dateModified") != null ? sdf.format(rs.getTimestamp("dateModified")) : "-");
+                            row.put("cabang", rs.getString("nama_cabang") != null ? rs.getString("nama_cabang") : "-");
+                            row.put("nama_pemohon", getFirstNonEmpty(rs, cols, namaPemohonCandidates));
+                            row.put("tenor", rs.getInt("tenor_calc"));
+                            row.put("plafon", rs.getDouble("plafon_calc"));
                             tableData.put(row);
                         }
                     }
@@ -233,10 +264,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
             }
 
             // =========================================================================
-            // MODE 3: ADMIN HO (Total Pinjaman per Branch per Bulan)
+            // MODE 3: ADMIN HO (Data Utama APPROVED + Total Semua Aplikasi Semua Cabang)
             // =========================================================================
             else if ("ADMIN".equalsIgnoreCase(mode)) {
-                // 1. Query Agregasi untuk Chart & KPI
+                // 1. Query Agregasi untuk Chart & KPI Approved
                 String sqlAdminChart = "SELECT " +
                     "DATE_FORMAT(l.dateModified, '%Y-%m') AS periode, " +
                     "DATE_FORMAT(l.dateModified, '%b %Y') AS bulan, " +
@@ -245,7 +276,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     "SUM(CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2))) AS total " +
                     "FROM " + tableName + " l " +
                     "LEFT JOIN " + branchTable + " b ON (l." + colBranch + " = b.id OR l." + colBranch + " = b.c_branch_name) " +
-                    "WHERE l." + colStatus + " = 'APPROVED' " +
+                    "WHERE UPPER(TRIM(l." + colStatus + ")) = 'APPROVED' " +
                     "GROUP BY DATE_FORMAT(l.dateModified, '%Y-%m'), DATE_FORMAT(l.dateModified, '%b %Y'), nama_cabang " +
                     "ORDER BY periode ASC, total DESC";
 
@@ -265,7 +296,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     }
                 }
 
-                // 2. Hitung total keseluruhan aplikasi di semua cabang (semua status)
+                // 2. [DIKEMBALIKAN] Hitung total keseluruhan aplikasi di semua cabang (semua status)
                 String sqlAdminAllCount = "SELECT COUNT(id) AS total_semua FROM " + tableName;
                 try (PreparedStatement ps = con.prepareStatement(sqlAdminAllCount); ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
@@ -273,29 +304,27 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     }
                 }
 
-                // 3. Query Rincian Data Langsung dari tabel loan_application (Tanpa GROUP BY)
-                String sqlAdminTable = "SELECT " +
-                    "COALESCE(NULLIF(l.c_no_aplikasi, ''), l.id) AS no_aplikasi, " +
-                    "COALESCE(NULLIF(l.c_nama_pemohon, ''), l.createdBy, '-') AS nama_pemohon, " +
-                    "l.dateModified AS tgl_approve, " +
+                // 3. Query Rincian Data (Hanya status APPROVED)
+                String sqlAdminTable = "SELECT l.*, " +
                     "COALESCE(b.c_branch_name, l." + colBranch + ", 'Tanpa Cabang') AS nama_cabang, " +
-                    "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor, " +
-                    "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon " +
+                    "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor_calc, " +
+                    "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon_calc " +
                     "FROM " + tableName + " l " +
                     "LEFT JOIN " + branchTable + " b ON (l." + colBranch + " = b.id OR l." + colBranch + " = b.c_branch_name) " +
-                    "WHERE l." + colStatus + " = 'APPROVED' " +
+                    "WHERE UPPER(TRIM(l." + colStatus + ")) = 'APPROVED' " +
                     "ORDER BY l.dateModified DESC";
 
                 SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
                 try (PreparedStatement ps = con.prepareStatement(sqlAdminTable); ResultSet rs = ps.executeQuery()) {
+                    Set<String> cols = getAvailableColumns(rs);
                     while (rs.next()) {
                         JSONObject row = new JSONObject();
-                        row.put("no_aplikasi", rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-");
-                        row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
-                        row.put("cabang", rs.getString("nama_cabang"));
-                        row.put("nama_pemohon", rs.getString("nama_pemohon") != null ? rs.getString("nama_pemohon") : "-");
-                        row.put("tenor", rs.getInt("tenor"));
-                        row.put("plafon", rs.getDouble("plafon"));
+                        row.put("no_aplikasi", getFirstNonEmpty(rs, cols, noAplikasiCandidates));
+                        row.put("tanggal", rs.getTimestamp("dateModified") != null ? sdf.format(rs.getTimestamp("dateModified")) : "-");
+                        row.put("cabang", rs.getString("nama_cabang") != null ? rs.getString("nama_cabang") : "-");
+                        row.put("nama_pemohon", getFirstNonEmpty(rs, cols, namaPemohonCandidates));
+                        row.put("tenor", rs.getInt("tenor_calc"));
+                        row.put("plafon", rs.getDouble("plafon_calc"));
                         tableData.put(row);
                     }
                 }
@@ -311,7 +340,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
         dataModel.put("kpiSisaPinjaman", kpiSisaPinjaman);
         dataModel.put("kpiTotalTenor", kpiTotalTenor);
         dataModel.put("kpiJumlahAplikasi", kpiJumlahAplikasi);
-        dataModel.put("kpiTotalSemuaAplikasi", kpiTotalSemuaAplikasi);
+        dataModel.put("kpiTotalSemuaAplikasi", kpiTotalSemuaAplikasi); // [DIKEMBALIKAN]
         dataModel.put("chartJson", chartData.toString());
         dataModel.put("tableJson", tableData.toString());
 

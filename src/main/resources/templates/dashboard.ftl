@@ -9,6 +9,7 @@
     .kpi-card.orange { border-left-color: #f59e0b; }
     .kpi-title { font-size: 13px; color: #64748b; text-transform: uppercase; font-weight: 600; margin-bottom: 6px; }
     .kpi-val { font-size: 22px; font-weight: 700; color: #1e293b; }
+    /* [DIKEMBALIKAN] Style sub-teks perbandingan total aplikasi */
     .kpi-sub { font-size: 12px; color: #64748b; margin-top: 6px; font-weight: 500; }
     .dash-box { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px; }
     .pie-wrapper { height: 340px; max-width: 520px; margin: 0 auto; position: relative; }
@@ -39,6 +40,7 @@
             <div class="kpi-card green">
                 <div class="kpi-title">Total Kontrak Disetujui</div>
                 <div class="kpi-val">${kpiJumlahAplikasi} Aplikasi</div>
+                <!-- [DIKEMBALIKAN] Teks perbandingan dari total keseluruhan aplikasi -->
                 <div class="kpi-sub">Dari total <strong>${kpiTotalSemuaAplikasi}</strong> aplikasi</div>
             </div>
         </#if>
@@ -58,7 +60,7 @@
 
     <!-- DETAIL TABLE -->
     <div class="dash-box">
-        <h3 style="margin-top:0; color:#1e293b;">Rincian Data</h3>
+        <h3 style="margin-top:0; color:#1e293b;">Rincian Data (Approved)</h3>
         <table class="dash-table" id="losTable">
             <thead>
                 <#if mode == "USER">
