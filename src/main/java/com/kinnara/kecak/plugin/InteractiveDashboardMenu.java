@@ -102,7 +102,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
             // MODE 1: CURRENT USER (Total Pinjaman, Bulan Pinjaman, Sisa Pinjaman)
             // =========================================================================
             if ("USER".equalsIgnoreCase(mode)) {
-                String sqlUser = "SELECT COALESCE(NULLIF(c_no_aplikasi, ''), id) AS no_aplikasi, " +
+                String sqlUser = "SELECT COALESCE(NULLIF(c_application_number, ''), id) AS no_aplikasi, " +
                     "CAST(NULLIF(" + colNominal + ", '') AS DECIMAL(15,2)) AS plafon, " +
                     "CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED) AS tenor, " +
                     "dateModified AS tgl_approve, " +
