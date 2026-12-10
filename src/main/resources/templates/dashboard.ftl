@@ -113,17 +113,17 @@
             const tr = document.createElement("tr");
             if (mode === "USER") {
                 tr.innerHTML =
-                    '<td>' + row.id + '</td>' +
+                    '<td>' + row.no_aplikasi + '</td>' +
                     '<td>' + row.tanggal + '</td>' +
                     '<td class="text-right">' + fmtRp(row.plafon) + '</td>' +
                     '<td>' + row.tenor + ' Bln (Berjalan: ' + row.bulan_berjalan + ' Bln)</td>' +
                     '<td class="text-right"><strong>' + fmtRp(row.sisa_pinjaman) + '</strong></td>';
             } else {
                 tr.innerHTML =
-                    '<td>' + row.id + '</td>' +
+                    '<td>' + row.no_aplikasi + '</td>' +
                     '<td>' + row.tanggal + '</td>' +
                     '<td>' + row.cabang + '</td>' +
-                    '<td>' + row.pemohon + '</td>' +
+                    '<td>' + row.nama_pemohon + '</td>' +
                     '<td class="text-right">' + row.tenor + ' Bln</td>' +
                     '<td class="text-right"><strong>' + fmtRp(row.plafon) + '</strong></td>';
             }

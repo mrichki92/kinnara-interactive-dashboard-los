@@ -102,7 +102,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
             // MODE 1: CURRENT USER (Total Pinjaman, Bulan Pinjaman, Sisa Pinjaman)
             // =========================================================================
             if ("USER".equalsIgnoreCase(mode)) {
-                String sqlUser = "SELECT id, " +
+                String sqlUser = "SELECT COALESCE(NULLIF(c_no_aplikasi, ''), id) AS no_aplikasi, " +
                     "CAST(NULLIF(" + colNominal + ", '') AS DECIMAL(15,2)) AS plafon, " +
                     "CAST(NULLIF(" + colTenor + ", '') AS UNSIGNED) AS tenor, " +
                     "dateModified AS tgl_approve, " +
@@ -130,10 +130,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                             kpiTotalTenor += tenor;
                             kpiJumlahAplikasi++;
 
-                            String idStr = rs.getString("id") != null ? rs.getString("id") : "-";
+                            String noAppStr = rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-";
 
                             JSONObject row = new JSONObject();
-                            row.put("id", idStr);
+                            row.put("no_aplikasi", noAppStr);
                             row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
                             row.put("plafon", plafon);
                             row.put("tenor", tenor);
@@ -142,7 +142,7 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                             tableData.put(row);
 
                             JSONObject chartItem = new JSONObject();
-                            chartItem.put("label", "Kontrak #" + idStr.substring(0, Math.min(6, idStr.length())));
+                            chartItem.put("label", "Kontrak #" + noAppStr.substring(0, Math.min(10, noAppStr.length())));
                             chartItem.put("total", plafon);
                             chartItem.put("sisa", sisa);
                             chartData.put(chartItem);
@@ -202,7 +202,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                 }
 
                 // 3. Query Rincian Data Langsung dari tabel loan_application (Tanpa GROUP BY)
-                String sqlBMTable = "SELECT l.id, l.createdBy, l.dateModified AS tgl_approve, " +
+                String sqlBMTable = "SELECT " +
+                    "COALESCE(NULLIF(l.c_no_aplikasi, ''), l.id) AS no_aplikasi, " +
+                    "COALESCE(NULLIF(l.c_nama_pemohon, ''), l.createdBy, '-') AS nama_pemohon, " +
+                    "l.dateModified AS tgl_approve, " +
                     "b.c_branch_name AS nama_cabang, " +
                     "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor, " +
                     "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon " +
@@ -217,10 +220,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
                             JSONObject row = new JSONObject();
-                            row.put("id", rs.getString("id") != null ? rs.getString("id") : "-");
+                            row.put("no_aplikasi", rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-");
                             row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
                             row.put("cabang", rs.getString("nama_cabang"));
-                            row.put("pemohon", rs.getString("createdBy") != null ? rs.getString("createdBy") : "-");
+                            row.put("nama_pemohon", rs.getString("nama_pemohon") != null ? rs.getString("nama_pemohon") : "-");
                             row.put("tenor", rs.getInt("tenor"));
                             row.put("plafon", rs.getDouble("plafon"));
                             tableData.put(row);
@@ -271,7 +274,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                 }
 
                 // 3. Query Rincian Data Langsung dari tabel loan_application (Tanpa GROUP BY)
-                String sqlAdminTable = "SELECT l.id, l.createdBy, l.dateModified AS tgl_approve, " +
+                String sqlAdminTable = "SELECT " +
+                    "COALESCE(NULLIF(l.c_no_aplikasi, ''), l.id) AS no_aplikasi, " +
+                    "COALESCE(NULLIF(l.c_nama_pemohon, ''), l.createdBy, '-') AS nama_pemohon, " +
+                    "l.dateModified AS tgl_approve, " +
                     "COALESCE(b.c_branch_name, l." + colBranch + ", 'Tanpa Cabang') AS nama_cabang, " +
                     "CAST(NULLIF(l." + colTenor + ", '') AS UNSIGNED) AS tenor, " +
                     "CAST(NULLIF(l." + colNominal + ", '') AS DECIMAL(15,2)) AS plafon " +
@@ -284,10 +290,10 @@ public class InteractiveDashboardMenu extends UserviewMenu {
                 try (PreparedStatement ps = con.prepareStatement(sqlAdminTable); ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         JSONObject row = new JSONObject();
-                        row.put("id", rs.getString("id") != null ? rs.getString("id") : "-");
+                        row.put("no_aplikasi", rs.getString("no_aplikasi") != null ? rs.getString("no_aplikasi") : "-");
                         row.put("tanggal", rs.getTimestamp("tgl_approve") != null ? sdf.format(rs.getTimestamp("tgl_approve")) : "-");
                         row.put("cabang", rs.getString("nama_cabang"));
-                        row.put("pemohon", rs.getString("createdBy") != null ? rs.getString("createdBy") : "-");
+                        row.put("nama_pemohon", rs.getString("nama_pemohon") != null ? rs.getString("nama_pemohon") : "-");
                         row.put("tenor", rs.getInt("tenor"));
                         row.put("plafon", rs.getDouble("plafon"));
                         tableData.put(row);
