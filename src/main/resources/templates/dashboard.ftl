@@ -9,6 +9,7 @@
     .kpi-card.orange { border-left-color: #f59e0b; }
     .kpi-title { font-size: 13px; color: #64748b; text-transform: uppercase; font-weight: 600; margin-bottom: 6px; }
     .kpi-val { font-size: 22px; font-weight: 700; color: #1e293b; }
+    .kpi-sub { font-size: 12px; color: #64748b; margin-top: 6px; font-weight: 500; }
     .dash-box { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px; }
     .pie-wrapper { height: 340px; max-width: 520px; margin: 0 auto; position: relative; }
     .dash-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
@@ -38,6 +39,7 @@
             <div class="kpi-card green">
                 <div class="kpi-title">Total Kontrak Disetujui</div>
                 <div class="kpi-val">${kpiJumlahAplikasi} Aplikasi</div>
+                <div class="kpi-sub">Dari total <strong>${kpiTotalSemuaAplikasi}</strong> aplikasi</div>
             </div>
         </#if>
     </div>
@@ -69,10 +71,12 @@
                     </tr>
                 <#else>
                     <tr>
-                        <th>Bulan</th>
+                        <th>No. Aplikasi</th>
+                        <th>Tanggal Approve</th>
                         <th>Nama Cabang</th>
-                        <th class="text-right">Jumlah Aplikasi</th>
-                        <th class="text-right">Total Pinjaman</th>
+                        <th>Pemohon</th>
+                        <th class="text-right">Tenor</th>
+                        <th class="text-right">Nominal Pinjaman</th>
                     </tr>
                 </#if>
             </thead>
@@ -102,7 +106,8 @@
     // Render Table
     const tbody = document.querySelector("#losTable tbody");
     if (tableData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">Belum ada data pinjaman APPROVED.</td></tr>';
+        const colSpan = mode === "USER" ? 5 : 6;
+        tbody.innerHTML = '<tr><td colspan="' + colSpan + '" style="text-align:center; color:#94a3b8;">Belum ada data pinjaman APPROVED.</td></tr>';
     } else {
         tableData.forEach(function(row) {
             const tr = document.createElement("tr");
@@ -115,10 +120,12 @@
                     '<td class="text-right"><strong>' + fmtRp(row.sisa_pinjaman) + '</strong></td>';
             } else {
                 tr.innerHTML =
-                    '<td>' + row.bulan + '</td>' +
+                    '<td>' + row.id + '</td>' +
+                    '<td>' + row.tanggal + '</td>' +
                     '<td>' + row.cabang + '</td>' +
-                    '<td class="text-right">' + row.jml_aplikasi + '</td>' +
-                    '<td class="text-right"><strong>' + fmtRp(row.total) + '</strong></td>';
+                    '<td>' + row.pemohon + '</td>' +
+                    '<td class="text-right">' + row.tenor + ' Bln</td>' +
+                    '<td class="text-right"><strong>' + fmtRp(row.plafon) + '</strong></td>';
             }
             tbody.appendChild(tr);
         });
